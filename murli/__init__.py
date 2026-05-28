@@ -63,6 +63,15 @@ def annotate(app: Any, meta: Metadata) -> None:
 
 
 def get_writer(ctx: Any) -> Writer:
+    # Try typer first (typer._click.Context is NOT the same class as click.Context)
+    try:
+        import typer._click.core as _tc
+        if isinstance(ctx, _tc.Context):
+            from murli._adapters.typer import get_writer as _typer_get
+            return _typer_get(ctx)
+    except ImportError:
+        pass
+
     try:
         import click as _click
         if isinstance(ctx, _click.Context):
