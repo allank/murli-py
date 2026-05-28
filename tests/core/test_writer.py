@@ -102,3 +102,69 @@ def test_write_plan_agent_mode():
     assert result["status"] == "plan"
     assert result["plan"] == {"count": 3}
     assert result["message"] == "would deploy 3 servers"
+
+
+# ── Task 5: write_error ──────────────────────────────────────────────────────
+
+def test_write_error_exits_with_code():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err, agent_mode=True)
+    with pytest.raises(SystemExit) as exc_info:
+        w.write_error(AgentError.user_error("bad input"))
+    assert exc_info.value.code == 1
+
+
+def test_write_error_agent_mode_json_envelope():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err, agent_mode=True)
+    with pytest.raises(SystemExit):
+        w.write_error(AgentError(
+            code=2,
+            error_type="tool_error",
+            message="disk full",
+            suggestion="free space",
+            recoverable=False,
+        ))
+    result = json.loads(out.getvalue())
+    assert result["status"] == "error"
+    assert result["code"] == 2
+    assert result["error"] == "tool_error"
+    assert result["message"] == "disk full"
+    assert result["suggestion"] == "free space"
+    assert result["schema_version"] == "1.0"
+
+
+def test_write_error_text_mode_prints_to_stderr():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err, output_format=OutputFormat.TEXT)
+    with pytest.raises(SystemExit):
+        w.write_error(AgentError.user_error("bad input", "try --help"))
+    assert "bad input" in err.getvalue()
+    assert "try --help" in err.getvalue()
+    assert out.getvalue() == ""
+
+
+def test_write_error_sets_schema_version_on_error():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err, agent_mode=True, tool_version="2.1.0")
+    error = AgentError.user_error("x")
+    with pytest.raises(SystemExit):
+        w.write_error(error)
+    assert error.schema_version == "1.0"
+    assert error.tool_version == "2.1.0"
+
+
+def test_write_error_optional_fields_included_when_set():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err, agent_mode=True)
+    with pytest.raises(SystemExit):
+        w.write_error(AgentError(
+            code=1, error_type="user_error", message="x",
+            valid_values=["a", "b"], retry_after_ms=1000,
+            doc_url="https://docs.example.com", field_name="--env",
+        ))
+    result = json.loads(out.getvalue())
+    assert result["valid_values"] == ["a", "b"]
+    assert result["retry_after_ms"] == 1000
+    assert result["doc_url"] == "https://docs.example.com"
+    assert result["field"] == "--env"

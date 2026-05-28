@@ -91,6 +91,35 @@ class Writer:
                 plan=plan if plan is not None else {},
             )), file=self._stdout)
 
+    def write_error(self, err: "AgentError") -> None:
+        from murli._core.errors import AgentError  # avoid circular at module level
+        err.schema_version = "1.0"
+        err.tool_version = self._tool_version
+        if self._format == OutputFormat.TEXT:
+            print(f"Error: {err.message}", file=self._stderr)
+            if err.suggestion:
+                print(f"Suggestion: {err.suggestion}", file=self._stderr)
+        else:
+            envelope: dict[str, Any] = self._envelope(
+                status="error",
+                code=err.code,
+                error=err.error_type,
+                message=err.message,
+                suggestion=err.suggestion,
+                recoverable=err.recoverable,
+            )
+            if err.valid_values:
+                envelope["valid_values"] = err.valid_values
+            if err.retry_after_ms:
+                envelope["retry_after_ms"] = err.retry_after_ms
+            if err.doc_url:
+                envelope["doc_url"] = err.doc_url
+            if err.field_name:
+                envelope["field"] = err.field_name
+            print(json.dumps(envelope), file=self._stdout)
+        self.flush()
+        sys.exit(err.code)
+
     def flush(self) -> None:
         self._stdout.flush()
         self._stderr.flush()
