@@ -60,6 +60,9 @@ def _mount_murli_subcommands(parser: argparse.ArgumentParser) -> None:
     if subparsers_action is None:
         subparsers_action = parser.add_subparsers(dest="_murli_subcommand")
 
+    # Record which dest to read murli subcommands from
+    parser._murli_subcommand_dest = subparsers_action.dest
+
     subparsers_action.add_parser("describe", help="Print full command schema as JSON")
     subparsers_action.add_parser("doctor", help="Check naming conventions")
 
@@ -103,7 +106,8 @@ def parse(
     namespace = parser.parse_args(args)
 
     # Handle murli built-in subcommands
-    subcommand = getattr(namespace, "_murli_subcommand", None)
+    murli_dest = getattr(parser, "_murli_subcommand_dest", "_murli_subcommand")
+    subcommand = getattr(namespace, murli_dest, None)
     if subcommand == "describe":
         _handle_describe(parser)
         sys.exit(0)
@@ -152,6 +156,7 @@ def _handle_doctor(parser: argparse.ArgumentParser) -> None:
     issues = check_conventions([], flag_names, sys.stdout)
     if issues == 0:
         print("All naming conventions satisfied.")
+        sys.exit(0)
     else:
         print(f"{issues} issue(s) found.")
         sys.exit(1)

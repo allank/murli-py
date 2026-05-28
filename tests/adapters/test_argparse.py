@@ -107,3 +107,27 @@ def test_emit_schema_outputs_json(capsys):
     emit_schema(parser)
     data = json.loads(capsys.readouterr().out)
     assert data["name"] == "mytool"
+
+
+def test_parse_with_preexisting_subparsers(capsys):
+    parser = _make_parser(prog="mytool")
+    # Caller adds their own subparsers first
+    subparsers = parser.add_subparsers(dest="cmd")
+    subparsers.add_parser("deploy")
+    murli.enable(parser)  # should find and reuse existing subparsers
+
+    # murli describe subcommand should still work
+    with pytest.raises(SystemExit) as exc_info:
+        murli.parse(parser, ["describe"])
+    assert exc_info.value.code == 0
+    data = json.loads(capsys.readouterr().out)
+    assert "schema_version" in data
+
+
+def test_doctor_subcommand_exits_zero(capsys):
+    parser = _make_parser(prog="mytool")
+    murli.enable(parser)
+    with pytest.raises(SystemExit) as exc_info:
+        murli.parse(parser, ["doctor"])
+    assert exc_info.value.code == 0
+    assert "satisfied" in capsys.readouterr().out.lower()
