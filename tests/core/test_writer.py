@@ -168,3 +168,56 @@ def test_write_error_optional_fields_included_when_set():
     assert result["retry_after_ms"] == 1000
     assert result["doc_url"] == "https://docs.example.com"
     assert result["field"] == "--env"
+
+
+# ── Task 6: write_event, write_progress, log, flush ─────────────────────────
+
+def test_write_event_agent_mode():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err, agent_mode=True)
+    w.write_event({"event": "chunk", "data": "hello"})
+    result = json.loads(out.getvalue())
+    assert result["data"] == "hello"
+
+
+def test_write_event_text_mode_is_noop():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err, output_format=OutputFormat.TEXT)
+    w.write_event({"event": "chunk", "data": "hello"})
+    assert out.getvalue() == ""
+
+
+def test_write_progress_agent_mode():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err, agent_mode=True)
+    w.write_progress(ProgressEvent(stage="read", current=1, total=3, percent=33.0, eta_ms=4200))
+    result = json.loads(out.getvalue())
+    assert result["event"] == "progress"
+    assert result["stage"] == "read"
+    assert result["current"] == 1
+    assert result["total"] == 3
+    assert result["percent"] == 33.0
+    assert result["eta_ms"] == 4200
+
+
+def test_write_progress_text_mode_goes_to_stderr():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err, output_format=OutputFormat.TEXT)
+    w.write_progress(ProgressEvent(stage="read", current=1, total=3, message="reading files"))
+    assert out.getvalue() == ""
+    assert "reading files" in err.getvalue()
+
+
+def test_log_goes_to_stderr():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err)
+    w.log("debug message")
+    assert "debug message" in err.getvalue()
+    assert out.getvalue() == ""
+
+
+def test_flush_does_not_raise():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err)
+    w.write_success("x")
+    w.flush()

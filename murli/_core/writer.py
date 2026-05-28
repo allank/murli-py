@@ -120,6 +120,33 @@ class Writer:
         self.flush()
         sys.exit(err.code)
 
+    def write_event(self, v: Any) -> None:
+        if self._format != OutputFormat.TEXT:
+            print(json.dumps(v), file=self._stdout)
+
+    def write_progress(self, evt: ProgressEvent) -> None:
+        if self._format == OutputFormat.TEXT:
+            msg = evt.message or f"{evt.stage}: {evt.current}/{evt.total}"
+            print(msg, file=self._stderr)
+        else:
+            data: dict[str, Any] = {
+                "event": "progress",
+                "stage": evt.stage,
+                "current": evt.current,
+                "total": evt.total,
+                "percent": evt.percent,
+                "eta_ms": evt.eta_ms,
+            }
+            if evt.message:
+                data["message"] = evt.message
+            print(json.dumps(data), file=self._stdout)
+
+    def log(self, msg: str) -> None:
+        print(msg, file=self._stderr)
+
+    def progress(self, msg: str) -> None:
+        print(msg, file=self._stderr)
+
     def flush(self) -> None:
         self._stdout.flush()
         self._stderr.flush()
