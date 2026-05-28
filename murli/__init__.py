@@ -45,6 +45,14 @@ def enable(app: Any) -> None:
 
 def annotate(app: Any, meta: Metadata) -> None:
     try:
+        import typer as _typer
+        if isinstance(app, _typer.Typer):
+            setattr(app, "_murli_meta", meta)
+            return
+    except ImportError:
+        pass
+
+    try:
         import click as _click
         if isinstance(app, _click.Command):
             from murli._adapters.click import annotate as _click_annotate

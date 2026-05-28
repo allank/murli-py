@@ -51,6 +51,10 @@ def _patch_typer_get_command() -> None:
         cmd = _original(typer_instance)
         if id(typer_instance) in _enabled_ids:
             _inject(cmd)
+            # Transfer any _murli_meta stored on the Typer app to the click command.
+            if not hasattr(cmd, "_murli_meta") and hasattr(typer_instance, "_murli_meta"):
+                from murli._adapters.click import annotate as click_annotate
+                click_annotate(cmd, typer_instance._murli_meta)
         return cmd
 
     _tm.get_command = _wrapped
@@ -96,6 +100,8 @@ def _inject(cmd: Any) -> None:
     if is_group:
         cmd.add_command(_build_describe_command(cmd), "describe")
         cmd.add_command(_build_doctor_command(cmd), "doctor")
+        from murli._adapters.click import _build_profile_command
+        cmd.add_command(_build_profile_command(), "profile")
     else:
         cmd.allow_extra_args = True
         cmd.allow_interspersed_args = False
@@ -124,7 +130,8 @@ def _inject(cmd: Any) -> None:
         _profile = ctx.params.pop("profile",  None)
 
         if _schema:
-            _run_describe(cmd, ctx)
+            from murli._adapters.click import emit_schema
+            emit_schema(cmd)
             ctx.exit(0)
             return None
 

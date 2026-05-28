@@ -76,3 +76,33 @@ def test_describe_subcommand():
     assert result.exit_code == 0
     data = json.loads(result.output)
     assert "name" in data
+
+
+def test_annotate_sets_agent_description():
+    from murli._core.schema import Metadata
+    app = typer.Typer()
+    murli.enable(app)
+    murli.annotate(app, Metadata(agent_description="My typer tool", mutating=True))
+
+    @app.command()
+    def greet() -> None:
+        pass
+
+    runner = CliRunner()
+    result = runner.invoke(app, ["--schema"])
+    assert result.exit_code == 0
+    data = json.loads(result.output)
+    assert data.get("agent_description") == "My typer tool"
+
+
+def test_profile_subcommand_available():
+    app = typer.Typer()
+    murli.enable(app)
+
+    @app.command()
+    def greet() -> None:
+        pass
+
+    runner = CliRunner()
+    result = runner.invoke(app, ["--help"])
+    assert "profile" in result.output
