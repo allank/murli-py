@@ -68,6 +68,29 @@ class Writer:
     def protocol_version(self) -> str:
         return self._protocol_version
 
+    def _envelope(self, **kwargs: Any) -> dict:
+        return {"schema_version": "1.0", "tool_version": self._tool_version, **kwargs}
+
+    def write_success(self, human_text: str, json_payload: Any = None) -> None:
+        if self._format == OutputFormat.TEXT:
+            print(human_text, file=self._stdout)
+        else:
+            print(json.dumps(self._envelope(
+                status="ok",
+                message=human_text,
+                result=json_payload if json_payload is not None else {},
+            )), file=self._stdout)
+
+    def write_plan(self, human_text: str, plan: Any = None) -> None:
+        if self._format == OutputFormat.TEXT:
+            print(human_text, file=self._stdout)
+        else:
+            print(json.dumps(self._envelope(
+                status="plan",
+                message=human_text,
+                plan=plan if plan is not None else {},
+            )), file=self._stdout)
+
     def flush(self) -> None:
         self._stdout.flush()
         self._stderr.flush()

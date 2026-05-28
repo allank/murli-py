@@ -56,3 +56,49 @@ def test_progress_event_fields():
     evt = ProgressEvent(stage="upload", current=2, total=5, percent=40.0, eta_ms=3000, message="uploading")
     assert evt.stage == "upload"
     assert evt.percent == 40.0
+
+
+# ── Task 4: write_success and write_plan ────────────────────────────────────
+
+def test_write_success_text_mode():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err, output_format=OutputFormat.TEXT)
+    w.write_success("deployed", {"env": "prod"})
+    assert out.getvalue().strip() == "deployed"
+
+
+def test_write_success_agent_mode():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err, agent_mode=True)
+    w.write_success("deployed", {"env": "prod"})
+    result = json.loads(out.getvalue())
+    assert result["status"] == "ok"
+    assert result["message"] == "deployed"
+    assert result["result"] == {"env": "prod"}
+    assert "schema_version" in result
+    assert "tool_version" in result
+
+
+def test_write_success_empty_payload():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err, agent_mode=True)
+    w.write_success("done")
+    result = json.loads(out.getvalue())
+    assert result["result"] == {}
+
+
+def test_write_plan_text_mode():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err, output_format=OutputFormat.TEXT)
+    w.write_plan("would deploy 3 servers", {"count": 3})
+    assert out.getvalue().strip() == "would deploy 3 servers"
+
+
+def test_write_plan_agent_mode():
+    out, err = StringIO(), StringIO()
+    w = Writer(stdout=out, stderr=err, agent_mode=True)
+    w.write_plan("would deploy 3 servers", {"count": 3})
+    result = json.loads(out.getvalue())
+    assert result["status"] == "plan"
+    assert result["plan"] == {"count": 3}
+    assert result["message"] == "would deploy 3 servers"
