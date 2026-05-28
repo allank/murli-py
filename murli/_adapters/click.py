@@ -155,7 +155,7 @@ def annotate(cmd: click.BaseCommand, meta: Metadata) -> None:
 
 def _click_type_name(t: click.ParamType) -> str:
     name = t.name.lower() if hasattr(t, "name") else "string"
-    return {"integer": "int", "float": "float", "bool": "bool", "path": "path"}.get(name, "string")
+    return {"integer": "int", "float": "float", "boolean": "bool", "path": "path"}.get(name, "string")
 
 
 def build_describe_tree(cmd: click.BaseCommand) -> DescribeCommandSchema:

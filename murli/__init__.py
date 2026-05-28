@@ -15,7 +15,7 @@ from murli._core.logger import Logger, new_logger
 def enable(app: Any) -> None:
     try:
         import click as _click
-        if isinstance(app, _click.BaseCommand):
+        if isinstance(app, _click.Command):
             from murli._adapters.click import enable as _click_enable
             _click_enable(app)
             return
@@ -46,7 +46,7 @@ def enable(app: Any) -> None:
 def annotate(app: Any, meta: Metadata) -> None:
     try:
         import click as _click
-        if isinstance(app, _click.BaseCommand):
+        if isinstance(app, _click.Command):
             from murli._adapters.click import annotate as _click_annotate
             _click_annotate(app, meta)
             return
