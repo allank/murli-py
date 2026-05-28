@@ -148,10 +148,11 @@ def _handle_describe(parser: argparse.ArgumentParser) -> None:
 def _handle_doctor(parser: argparse.ArgumentParser) -> None:
     from murli._core.schema import check_conventions
     flag_names = [
-        a.dest for a in parser._actions
-        if a.dest not in _MURLI_DESTS and not isinstance(a, (
-            argparse._HelpAction, argparse._SubParsersAction
-        ))
+        next((s.lstrip("-") for s in a.option_strings if s.startswith("--")), a.dest)
+        for a in parser._actions
+        if a.dest not in _MURLI_DESTS
+        and not isinstance(a, (argparse._HelpAction, argparse._SubParsersAction))
+        and a.option_strings
     ]
     issues = check_conventions([], flag_names, sys.stdout)
     if issues == 0:

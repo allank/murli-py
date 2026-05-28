@@ -144,9 +144,6 @@ class Writer:
     def log(self, msg: str) -> None:
         print(msg, file=self._stderr)
 
-    def progress(self, msg: str) -> None:
-        print(msg, file=self._stderr)
-
     def flush(self) -> None:
         self._stdout.flush()
         self._stderr.flush()

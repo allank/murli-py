@@ -100,6 +100,10 @@ def _apply_profile(ctx: click.Context, profile_name: str) -> None:
 
 
 def enable(group: click.BaseCommand) -> None:
+    if getattr(group, "_murli_enabled", False):
+        return
+    group._murli_enabled = True
+
     _add_standard_options(group)
 
     original_invoke = group.invoke
@@ -172,7 +176,7 @@ def build_describe_tree(cmd: click.BaseCommand) -> DescribeCommandSchema:
                 description=param.help or "",
                 type=_click_type_name(param.type),
                 required=param.required,
-                default=str(param.default) if param.default is not None else "",
+                default=str(param.default) if param.default not in (None, False, True) else "",
             ))
         elif isinstance(param, click.Argument):
             arguments.append(ArgumentMetadata(

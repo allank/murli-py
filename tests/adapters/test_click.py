@@ -260,3 +260,13 @@ def test_profile_delete(tmp_profile_dir):
     runner.invoke(cli, ["profile", "delete", "prod"])
     result = runner.invoke(cli, ["profile", "list"])
     assert "prod" not in result.output
+
+
+def test_enable_is_idempotent():
+    cli = _make_cli()
+    murli.enable(cli)
+    murli.enable(cli)  # second call should be a no-op
+    runner = CliRunner()
+    result = runner.invoke(cli, ["--help"])
+    # --agent should appear exactly once
+    assert result.output.count("--agent") == 1

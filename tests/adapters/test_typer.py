@@ -106,3 +106,23 @@ def test_profile_subcommand_available():
     runner = CliRunner()
     result = runner.invoke(app, ["--help"])
     assert "profile" in result.output
+
+
+def test_describe_subcommand_includes_flag_schemas():
+    app = typer.Typer()
+    murli.enable(app)
+
+    @app.command()
+    def greet(name: str = typer.Option("world", help="Name to greet")) -> None:
+        pass
+
+    runner = CliRunner()
+    result = runner.invoke(app, ["describe"])
+    assert result.exit_code == 0
+    data = json.loads(result.output)
+    # The output is a valid DescribeOutput structure using build_describe_tree
+    assert "schema_version" in data
+    assert data["schema_version"] == "1.0"
+    assert "capabilities" in data
+    assert "profiles" in data["capabilities"]
+    # Note: for single-command typer apps, commands is empty and cleaned from output

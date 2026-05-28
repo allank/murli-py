@@ -150,32 +150,34 @@ def _inject(cmd: Any) -> None:
 def _run_describe(cmd: Any, ctx: Any) -> None:
     """Print the command schema to stdout."""
     import dataclasses
+    from murli._adapters.click import build_describe_tree, _get_tool_version
     from murli._core.schema import DescribeOutput
 
     def _clean(d: Any) -> Any:
         if isinstance(d, dict):
-            return {k: _clean(v) for k, v in d.items() if v is not None and v != {}}
+            return {k: _clean(v) for k, v in d.items() if v is not None and v != [] and v != {}}
         if isinstance(d, list):
             return [_clean(i) for i in d]
         return d
 
-    commands_out: list[dict[str, Any]] = []
+    tool_name = getattr(cmd, "name", None) or "unknown"
+    version = _get_tool_version(tool_name)
+
+    commands = []
     if hasattr(cmd, "commands"):
         for sub in cmd.commands.values():
             if sub.name not in ("describe", "doctor", "profile"):
-                commands_out.append({"name": sub.name, "summary": sub.help or ""})
+                commands.append(build_describe_tree(sub))
 
     output = DescribeOutput(
-        name=cmd.name or "app",
-        summary=cmd.help or "",
+        name=tool_name,
+        summary=getattr(cmd, "help", "") or "",
         schema_version="1.0",
-        tool_version="",
-        capabilities=["agent", "schema", "dry-run", "force"],
-        commands=[],
+        tool_version=version,
+        capabilities=["agent", "schema", "dry-run", "force", "profiles"],
+        commands=commands,
     )
-    d = dataclasses.asdict(output)
-    d["commands"] = commands_out
-    print(json.dumps(_clean(d), indent=2))
+    print(json.dumps(_clean(dataclasses.asdict(output)), indent=2))
 
 
 def _run_doctor(cmd: Any, ctx: Any) -> None:

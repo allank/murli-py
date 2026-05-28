@@ -131,3 +131,13 @@ def test_doctor_subcommand_exits_zero(capsys):
         murli.parse(parser, ["doctor"])
     assert exc_info.value.code == 0
     assert "satisfied" in capsys.readouterr().out.lower()
+
+
+def test_doctor_does_not_falsely_flag_kebab_case_flags(capsys):
+    parser = _make_parser(prog="mytool")
+    murli.enable(parser)
+    parser.add_argument("--dry-run-mode", action="store_true")  # hyphenated, valid
+    parser.add_argument("--my-flag", default="x")               # hyphenated, valid
+    with pytest.raises(SystemExit) as exc_info:
+        murli.parse(parser, ["doctor"])
+    assert exc_info.value.code == 0, f"doctor falsely flagged valid kebab-case flags"
