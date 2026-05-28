@@ -17,6 +17,5 @@ def agent_writer():
 
 @pytest.fixture
 def tmp_profile_dir(tmp_path, monkeypatch):
-    import platformdirs
-    monkeypatch.setattr(platformdirs, "user_config_dir", lambda name, *a, **kw: str(tmp_path / name))
+    monkeypatch.setattr("murli._core.profiles.user_config_dir", lambda name, *a, **kw: str(tmp_path / name))
     return tmp_path
