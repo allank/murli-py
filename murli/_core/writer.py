@@ -12,6 +12,9 @@ class OutputFormat(Enum):
     NDJSON = "ndjson"
 
 
+VALID_OUTPUT_FORMATS = ["json", "ndjson", "text"]
+
+
 @dataclass
 class ProgressEvent:
     stage: str = ""
@@ -74,22 +77,34 @@ class Writer:
     def write_success(self, human_text: str, json_payload: Any = None) -> None:
         if self._format == OutputFormat.TEXT:
             print(human_text, file=self._stdout)
-        else:
+        elif self._format == OutputFormat.NDJSON:
             print(json.dumps(self._envelope(
                 status="ok",
                 message=human_text,
                 result=json_payload if json_payload is not None else {},
             )), file=self._stdout)
+        else:
+            print(json.dumps(self._envelope(
+                status="ok",
+                message=human_text,
+                result=json_payload if json_payload is not None else {},
+            ), indent=2), file=self._stdout)
 
     def write_plan(self, human_text: str, plan: Any = None) -> None:
         if self._format == OutputFormat.TEXT:
             print(human_text, file=self._stdout)
-        else:
+        elif self._format == OutputFormat.NDJSON:
             print(json.dumps(self._envelope(
                 status="plan",
                 message=human_text,
                 plan=plan if plan is not None else {},
             )), file=self._stdout)
+        else:
+            print(json.dumps(self._envelope(
+                status="plan",
+                message=human_text,
+                plan=plan if plan is not None else {},
+            ), indent=2), file=self._stdout)
 
     def write_error(self, err: "AgentError") -> None:
         from murli._core.errors import AgentError  # avoid circular at module level
@@ -98,7 +113,7 @@ class Writer:
         if self._format == OutputFormat.TEXT:
             print(f"Error: {err.message}", file=self._stderr)
             if err.suggestion:
-                print(f"Suggestion: {err.suggestion}", file=self._stderr)
+                print(f"Hint:  {err.suggestion}", file=self._stderr)
         else:
             envelope: dict[str, Any] = self._envelope(
                 status="error",
@@ -116,7 +131,10 @@ class Writer:
                 envelope["doc_url"] = err.doc_url
             if err.field_name:
                 envelope["field"] = err.field_name
-            print(json.dumps(envelope), file=self._stdout)
+            if self._format == OutputFormat.NDJSON:
+                print(json.dumps(envelope), file=self._stderr)
+            else:
+                print(json.dumps(envelope, indent=2), file=self._stderr)
         self.flush()
         sys.exit(err.code)
 

@@ -4,6 +4,17 @@ from typing import Any
 
 
 @dataclass
+class FlagAnnotation:
+    env: str = ""
+    sensitive: bool = False
+    persistent: bool = False
+    mutually_exclusive_with: list[str] = field(default_factory=list)
+    enum: list[str] = field(default_factory=list)
+    pattern: str = ""
+    profileable: bool = False
+
+
+@dataclass
 class ArgumentMetadata:
     name: str
     description: str = ""
@@ -19,6 +30,13 @@ class FlagSchema:
     required: bool = False
     default: str = ""
     short: str = ""
+    env: str = ""
+    sensitive: bool = False
+    persistent: bool = False
+    mutually_exclusive_with: list[str] = field(default_factory=list)
+    enum: list[str] = field(default_factory=list)
+    pattern: str = ""
+    profileable: bool = False
 
 
 @dataclass
@@ -32,6 +50,7 @@ class ReturnSchema:
 class Example:
     command: str
     description: str = ""
+    expected_exit_code: int = 0
 
 
 @dataclass
@@ -80,7 +99,7 @@ class Metadata:
     arguments: list[ArgumentMetadata] = field(default_factory=list)
     returns: ReturnSchema | None = None
     examples: list[Example] = field(default_factory=list)
-    flag_annotations: dict[str, str] = field(default_factory=dict)
+    flag_annotations: dict[str, FlagAnnotation] = field(default_factory=dict)
 
 
 import re
@@ -105,6 +124,23 @@ def check_conventions(
             print(f"flag '{name}': use lowercase-kebab-case (e.g. '--my-flag')", file=out)
             issues += 1
     return issues
+
+
+def apply_flag_annotation(fs: FlagSchema, ann: FlagAnnotation) -> None:
+    if ann.env:
+        fs.env = ann.env
+    if ann.sensitive:
+        fs.sensitive = True
+    if ann.persistent:
+        fs.persistent = True
+    if ann.mutually_exclusive_with:
+        fs.mutually_exclusive_with = list(ann.mutually_exclusive_with)
+    if ann.enum:
+        fs.enum = list(ann.enum)
+    if ann.pattern:
+        fs.pattern = ann.pattern
+    if ann.profileable:
+        fs.profileable = True
 
 
 def format_agents_md(out: "DescribeOutput") -> str:

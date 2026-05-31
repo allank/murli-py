@@ -125,7 +125,7 @@ def test_write_error_agent_mode_json_envelope():
             suggestion="free space",
             recoverable=False,
         ))
-    result = json.loads(out.getvalue())
+    result = json.loads(err.getvalue())
     assert result["status"] == "error"
     assert result["code"] == 2
     assert result["error"] == "tool_error"
@@ -163,7 +163,7 @@ def test_write_error_optional_fields_included_when_set():
             valid_values=["a", "b"], retry_after_ms=1000,
             doc_url="https://docs.example.com", field_name="--env",
         ))
-    result = json.loads(out.getvalue())
+    result = json.loads(err.getvalue())
     assert result["valid_values"] == ["a", "b"]
     assert result["retry_after_ms"] == 1000
     assert result["doc_url"] == "https://docs.example.com"

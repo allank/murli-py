@@ -1,12 +1,18 @@
 from __future__ import annotations
 from typing import Any
 
-from murli._core.writer import Writer, OutputFormat, ProgressEvent
-from murli._core.errors import AgentError
+from murli._core.writer import Writer, OutputFormat, ProgressEvent, VALID_OUTPUT_FORMATS
+from murli._core.errors import (
+    AgentError,
+    EXIT_OK, EXIT_USER_ERROR, EXIT_TOOL_ERROR, EXIT_PARTIAL,
+    EXIT_TIMEOUT, EXIT_NOT_FOUND, EXIT_PERMISSION, EXIT_CONFLICT,
+    EXIT_RATE_LIMITED, EXIT_CANCELLED,
+)
 from murli._core.schema import (
     Metadata, DescribeCommandSchema, DescribeOutput,
-    FlagSchema, ArgumentMetadata, ReturnSchema, Example, SafetyBlock,
-    check_conventions, format_agents_md,
+    FlagSchema, FlagAnnotation, ArgumentMetadata, ReturnSchema,
+    Example, SafetyBlock,
+    check_conventions, format_agents_md, apply_flag_annotation,
 )
 from murli._core.profiles import Profile, ProfileStore, load_profile_store, profile_path
 from murli._core.logger import Logger, new_logger
@@ -71,7 +77,6 @@ def annotate(app: Any, meta: Metadata) -> None:
 
 
 def get_writer(ctx: Any) -> Writer:
-    # Try typer first (typer._click.Context is NOT the same class as click.Context)
     try:
         import typer._click.core as _tc
         if isinstance(ctx, _tc.Context):

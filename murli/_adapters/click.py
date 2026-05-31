@@ -8,17 +8,18 @@ from typing import Any
 
 import click
 
-from murli._core.writer import Writer, OutputFormat
-from murli._core.errors import AgentError
+from murli._core.writer import Writer, OutputFormat, VALID_OUTPUT_FORMATS
+from murli._core.errors import AgentError, EXIT_USER_ERROR
 from murli._core.profiles import load_profile_store, Profile
 from murli._core.schema import (
     DescribeCommandSchema, DescribeOutput, FlagSchema,
-    ArgumentMetadata, SafetyBlock, Metadata,
+    ArgumentMetadata, SafetyBlock, Metadata, apply_flag_annotation,
+    format_agents_md,
 )
 
 _WRITER_KEY = "_murli_writer"
 _META_ATTR = "_murli_meta"
-_MURLI_FLAGS = {"agent", "schema", "force", "dry_run", "profile"}
+_MURLI_FLAGS = {"agent", "schema", "force", "dry_run", "profile", "output"}
 
 
 def _get_tool_version(name: str) -> str:
@@ -62,9 +63,12 @@ def _add_standard_options(group: click.BaseCommand) -> None:
         expose_value=True,
         help="Load a named flag profile",
     ))
+    group.params.append(click.Option(
+        ["--output"], default=None, metavar="FORMAT",
+        expose_value=True,
+        help="Output format: json | ndjson | text",
+    ))
 
-    # Wrap the group's callback to absorb the murli kwargs so they don't
-    # propagate to user-defined group functions that don't accept them.
     original_callback = group.callback
     if original_callback is not None:
         @functools.wraps(original_callback)
@@ -75,12 +79,21 @@ def _add_standard_options(group: click.BaseCommand) -> None:
         group.callback = _callback_wrapper
 
 
+def _resolve_output_format(raw: str | None) -> OutputFormat | None:
+    if raw is None:
+        return None
+    return {"json": OutputFormat.JSON, "ndjson": OutputFormat.NDJSON, "text": OutputFormat.TEXT}.get(raw)
+
+
 def _make_writer(ctx: click.Context) -> Writer:
     p = ctx.params
+    raw_output = p.get("output")
+    fmt = _resolve_output_format(raw_output)
     return Writer(
         agent_mode=p.get("agent", False),
         force=p.get("force", False),
         dry_run=p.get("dry_run", False),
+        output_format=fmt,
         tool_version=_get_tool_version(ctx.info_name or ""),
     )
 
@@ -109,6 +122,18 @@ def enable(group: click.BaseCommand) -> None:
     original_invoke = group.invoke
 
     def _murli_invoke(ctx: click.Context) -> Any:
+        # Validate --output early so we can report errors properly
+        raw_output = ctx.params.get("output")
+        if raw_output is not None and raw_output not in VALID_OUTPUT_FORMATS:
+            w = Writer(agent_mode=ctx.params.get("agent", False))
+            w.write_error(AgentError(
+                code=EXIT_USER_ERROR, error_type="invalid_output_format",
+                message=f"unknown --output value '{raw_output}'",
+                suggestion="Use --output json, ndjson, or text",
+                recoverable=True,
+                valid_values=VALID_OUTPUT_FORMATS,
+            ))
+
         profile_name = ctx.params.get("profile")
         if profile_name:
             _apply_profile(ctx, profile_name)
@@ -116,6 +141,19 @@ def enable(group: click.BaseCommand) -> None:
         writer = _make_writer(ctx)
         ctx.ensure_object(dict)
         ctx.obj[_WRITER_KEY] = writer
+
+        # Mutation guard: reject mutating leaf commands in non-TTY mode without --force.
+        # --dry-run is exempt (preview-only). Groups are excluded — they are routers;
+        # the guard belongs on individual subcommands, not the dispatcher.
+        meta: Metadata | None = getattr(group, _META_ATTR, None)
+        if (meta and meta.mutating and not isinstance(group, click.Group)
+                and not writer.is_tty() and not writer.is_forced() and not writer.is_dry_run()):
+            writer.write_error(AgentError(
+                code=EXIT_USER_ERROR, error_type="confirmation_required",
+                message="This command mutates state and requires explicit confirmation.",
+                suggestion="Pass --force or --yes to proceed without a TTY.",
+                recoverable=True,
+            ))
 
         return original_invoke(ctx)
 
@@ -153,10 +191,6 @@ def annotate(cmd: click.BaseCommand, meta: Metadata) -> None:
     setattr(cmd, _META_ATTR, meta)
 
 
-# ---------------------------------------------------------------------------
-# Task 13: emit_schema and build_describe_tree
-# ---------------------------------------------------------------------------
-
 def _click_type_name(t: click.ParamType) -> str:
     name = t.name.lower() if hasattr(t, "name") else "string"
     return {"integer": "int", "float": "float", "boolean": "bool", "path": "path"}.get(name, "string")
@@ -171,13 +205,17 @@ def build_describe_tree(cmd: click.BaseCommand) -> DescribeCommandSchema:
         if isinstance(param, click.Option):
             if param.name in _MURLI_FLAGS:
                 continue
-            flags.append(FlagSchema(
+            fs = FlagSchema(
                 name=(param.name or "").replace("_", "-"),
                 description=param.help or "",
                 type=_click_type_name(param.type),
                 required=param.required,
                 default=str(param.default) if param.default not in (None, False, True) else "",
-            ))
+            )
+            if meta and param.name and param.name.replace("_", "-") in (meta.flag_annotations or {}):
+                ann = meta.flag_annotations[param.name.replace("_", "-")]
+                apply_flag_annotation(fs, ann)
+            flags.append(fs)
         elif isinstance(param, click.Argument):
             arguments.append(ArgumentMetadata(
                 name=param.name or "",
@@ -228,14 +266,12 @@ def emit_schema(cmd: click.BaseCommand) -> None:
     print(json.dumps(_clean(dataclasses.asdict(schema)), indent=2))
 
 
-# ---------------------------------------------------------------------------
-# Task 14: describe, doctor, profile subcommands
-# ---------------------------------------------------------------------------
-
 def _build_describe_command(root: click.BaseCommand) -> click.Command:
     @click.command("describe", help="Print the full command schema as JSON")
+    @click.option("--agents-md", is_flag=True, default=False,
+                  help="Generate an AGENTS.md stub instead of JSON")
     @click.pass_context
-    def describe(ctx: click.Context) -> None:
+    def describe(ctx: click.Context, agents_md: bool) -> None:
         def _clean(d: Any) -> Any:
             if isinstance(d, dict):
                 return {k: _clean(v) for k, v in d.items() if v is not None and v != {}}
@@ -260,7 +296,11 @@ def _build_describe_command(root: click.BaseCommand) -> click.Command:
             capabilities=["agent", "schema", "dry-run", "force", "profiles"],
             commands=commands,
         )
-        print(json.dumps(_clean(dataclasses.asdict(output)), indent=2))
+
+        if agents_md:
+            click.echo(format_agents_md(output))
+        else:
+            click.echo(json.dumps(_clean(dataclasses.asdict(output)), indent=2))
 
     return describe
 

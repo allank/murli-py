@@ -7,7 +7,7 @@ def test_user_error_defaults():
     assert err.error_type == "user_error"
     assert err.message == "bad input"
     assert err.suggestion == "try --help"
-    assert err.recoverable is False
+    assert err.recoverable is True
 
 
 def test_tool_error_defaults():

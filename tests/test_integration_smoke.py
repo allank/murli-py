@@ -27,8 +27,8 @@ def test_core_success_round_trip():
 
 
 def test_core_error_round_trip():
-    out = StringIO()
-    w = Writer(stdout=out, stderr=StringIO(), agent_mode=True)
+    err_buf = StringIO()
+    w = Writer(stdout=StringIO(), stderr=err_buf, agent_mode=True)
     err = AgentError(
         code=1, error_type="user_error", message="missing flag",
         suggestion="add --env", recoverable=True,
@@ -36,7 +36,7 @@ def test_core_error_round_trip():
     with pytest.raises(SystemExit) as exc_info:
         w.write_error(err)
     assert exc_info.value.code == 1
-    data = json.loads(out.getvalue())
+    data = json.loads(err_buf.getvalue())
     assert data["status"] == "error"
     assert data["recoverable"] is True
 
