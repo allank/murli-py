@@ -36,6 +36,18 @@ def _schema_callback(ctx: click.Context, param: click.Parameter, value: bool) ->
     ctx.exit(0)
 
 
+def _has_output_option(cmd: click.BaseCommand) -> bool:
+    """Return True if cmd or any of its subcommands defines an --output option."""
+    for param in cmd.params:
+        if isinstance(param, click.Option) and param.name == "output":
+            return True
+    if isinstance(cmd, click.Group):
+        for sub in cmd.commands.values():
+            if _has_output_option(sub):
+                return True
+    return False
+
+
 def _add_standard_options(group: click.BaseCommand) -> None:
     group.params.append(click.Option(
         ["--agent"], is_flag=True, default=False,
@@ -63,11 +75,12 @@ def _add_standard_options(group: click.BaseCommand) -> None:
         expose_value=True,
         help="Load a named flag profile",
     ))
-    group.params.append(click.Option(
-        ["--output"], default=None, metavar="FORMAT",
-        expose_value=True,
-        help="Output format: json | ndjson | text",
-    ))
+    if not _has_output_option(group):
+        group.params.append(click.Option(
+            ["--output"], default=None, metavar="FORMAT",
+            expose_value=True,
+            help="Output format: json | ndjson | text",
+        ))
 
     original_callback = group.callback
     if original_callback is not None:

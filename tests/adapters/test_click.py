@@ -270,3 +270,39 @@ def test_enable_is_idempotent():
     result = runner.invoke(cli, ["--help"])
     # --agent should appear exactly once
     assert result.output.count("--agent") == 1
+
+
+def test_enable_skips_output_injection_when_subcommand_defines_it():
+    """murli must not inject --output when any subcommand already uses that name."""
+    @click.group()
+    def cli():
+        pass
+
+    @cli.command()
+    @click.option("--output", "-o", type=click.Choice(["table", "csv"]), default="table")
+    def items(output):
+        click.echo(output)
+
+    murli.enable(cli)
+
+    param_names = [p.name for p in cli.params]
+    assert "output" not in param_names
+    assert "agent" in param_names
+    assert "force" in param_names
+
+
+def test_enable_injects_output_when_no_collision():
+    """murli injects --output when no subcommand defines it."""
+    @click.group()
+    def cli():
+        pass
+
+    @cli.command()
+    @murli.pass_writer
+    def deploy(writer):
+        writer.write_success("ok", {})
+
+    murli.enable(cli)
+
+    param_names = [p.name for p in cli.params]
+    assert "output" in param_names
