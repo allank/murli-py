@@ -141,3 +141,43 @@ def test_doctor_does_not_falsely_flag_kebab_case_flags(capsys):
     with pytest.raises(SystemExit) as exc_info:
         murli.parse(parser, ["doctor"])
     assert exc_info.value.code == 0, f"doctor falsely flagged valid kebab-case flags"
+
+
+def test_build_describe_tree_recurses_into_subparsers():
+    """build_describe_tree must include app subcommands in its schema."""
+    from murli._adapters.argparse import build_describe_tree
+
+    parser = argparse.ArgumentParser(prog="mytool", description="My tool")
+    sub = parser.add_subparsers(dest="command")
+    create_sub = sub.add_parser("create", help="Create an item")
+    create_sub.add_argument("name", help="Item name")
+    create_sub.add_argument("--priority", choices=["low", "high"], help="Priority")
+
+    # Simulate what murli.enable() adds
+    sub.add_parser("describe")
+    sub.add_parser("doctor")
+
+    tree = build_describe_tree(parser)
+
+    subcommand_names = [s.name for s in tree.subcommands]
+    assert "create" in subcommand_names
+
+
+def test_build_describe_tree_filters_murli_internals():
+    """describe/doctor/profile subcommands must not appear in the schema tree."""
+    from murli._adapters.argparse import build_describe_tree
+
+    parser = argparse.ArgumentParser(prog="mytool")
+    sub = parser.add_subparsers(dest="command")
+    sub.add_parser("create", help="Create")
+    sub.add_parser("describe")
+    sub.add_parser("doctor")
+    sub.add_parser("profile")
+
+    tree = build_describe_tree(parser)
+
+    subcommand_names = [s.name for s in tree.subcommands]
+    assert "describe" not in subcommand_names
+    assert "doctor" not in subcommand_names
+    assert "profile" not in subcommand_names
+    assert "create" in subcommand_names

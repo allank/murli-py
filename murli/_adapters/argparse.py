@@ -134,13 +134,14 @@ def _handle_describe(parser: argparse.ArgumentParser) -> None:
         return d
 
     tool_name = parser.prog or "unknown"
+    tree = build_describe_tree(parser)
     output = DescribeOutput(
         name=tool_name,
         summary=parser.description or "",
         schema_version="1.0",
         tool_version=_get_tool_version(tool_name),
         capabilities=["agent", "schema", "dry-run", "force", "profiles"],
-        commands=[build_describe_tree(parser)],
+        commands=tree.subcommands,
     )
     print(json.dumps(_clean(dataclasses.asdict(output)), indent=2))
 
@@ -222,13 +223,20 @@ def annotate(parser: argparse.ArgumentParser, meta: Metadata) -> None:
 
 def build_describe_tree(parser: argparse.ArgumentParser) -> DescribeCommandSchema:
     meta: Metadata | None = getattr(parser, _META_ATTR, None)
-
     flags = []
     arguments = []
+    subcommands = []
+
     for action in parser._actions:
-        if isinstance(action, (argparse._HelpAction, argparse._SubParsersAction)):
+        if isinstance(action, argparse._HelpAction):
             continue
         if action.dest in _MURLI_DESTS:
+            continue
+        if isinstance(action, argparse._SubParsersAction):
+            for sub_name, sub_parser in action.choices.items():
+                if sub_name not in ("describe", "doctor", "profile"):
+                    sub_tree = build_describe_tree(sub_parser)
+                    subcommands.append(dataclasses.replace(sub_tree, name=sub_name))
             continue
         if action.option_strings:
             long_names = [s for s in action.option_strings if s.startswith("--")]
@@ -245,7 +253,7 @@ def build_describe_tree(parser: argparse.ArgumentParser) -> DescribeCommandSchem
             arguments.append(ArgumentMetadata(
                 name=action.dest,
                 description=action.help or "",
-                required=not action.nargs in ("?", "*"),
+                required=action.nargs not in ("?", "*"),
             ))
 
     safety = None
@@ -268,6 +276,7 @@ def build_describe_tree(parser: argparse.ArgumentParser) -> DescribeCommandSchem
         flags=flags,
         returns=meta.returns if meta else None,
         examples=list(meta.examples) if meta else [],
+        subcommands=subcommands,
         safety=safety,
     )
 
